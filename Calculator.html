@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculator</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #eef2f7; font-family: Arial, sans-serif;
+    }
+    .calculator {
+      width: min(92vw, 340px); padding: 22px; border-radius: 20px;
+      background: #202938; box-shadow: 0 14px 35px #0003;
+    }
+    h2 { color: white; text-align: center; margin: 0 0 18px; font-size: 20px; }
+    #display {
+      width: 100%; height: 68px; margin-bottom: 15px; padding: 12px;
+      border: 0; border-radius: 10px; background: #f8fafc;
+      color: #111827; font-size: 28px; text-align: right;
+    }
+    .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    button {
+      height: 58px; border: 0; border-radius: 12px; font-size: 21px;
+      font-weight: 600; background: #e5e7eb; color: #111827;
+      cursor: pointer;
+    }
+    button:active { transform: scale(.96); }
+    .op { background: #f59e0b; color: white; }
+    .clear { background: #ef4444; color: white; }
+    .equal { background: #16a34a; color: white; grid-row: span 2; height: auto; }
+    .zero { grid-column: span 2; }
+  </style>
+</head>
+<body>
+  <main class="calculator">
+    <h2>Calculator</h2>
+    <input id="display" type="text" value="0" readonly aria-label="Calculator display">
+    <div class="keys">
+      <button class="clear" onclick="clearDisplay()">AC</button>
+      <button onclick="deleteLast()">⌫</button>
+      <button class="op" onclick="percentage()">%</button>
+      <button class="op" onclick="chooseOperator('/')">÷</button>
+
+      <button onclick="append('7')">7</button>
+      <button onclick="append('8')">8</button>
+      <button onclick="append('9')">9</button>
+      <button class="op" onclick="chooseOperator('*')">×</button>
+
+      <button onclick="append('4')">4</button>
+      <button onclick="append('5')">5</button>
+      <button onclick="append('6')">6</button>
+      <button class="op" onclick="chooseOperator('-')">−</button>
+
+      <button onclick="append('1')">1</button>
+      <button onclick="append('2')">2</button>
+      <button onclick="append('3')">3</button>
+      <button class="op" onclick="chooseOperator('+')">+</button>
+
+      <button class="zero" onclick="append('0')">0</button>
+      <button onclick="append('.')">.</button>
+      <button class="equal" onclick="calculate()">=</button>
+    </div>
+  </main>
+  <script>
+
+    // Play a short keypad-style tone whenever any calculator button is tapped.
+    let audioContext;
+    const keypadTones = {
+      '1': [697, 1209], '2': [697, 1336], '3': [697, 1477],
+      '4': [770, 1209], '5': [770, 1336], '6': [770, 1477],
+      '7': [852, 1209], '8': [852, 1336], '9': [852, 1477],
+      '0': [941, 1336]
+    };
+
+    function playTapSound(button) {
+      try {
+        audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioContext.state === 'suspended') audioContext.resume();
+
+        const key = button.textContent.trim();
+        const frequencies = keypadTones[key] || [1000];
+
+        frequencies.forEach((frequency) => {
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          oscillator.type = 'sine';
+          oscillator.frequency.value = frequency;
+          gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.005);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.075);
+          oscillator.connect(gain);
+          gain.connect(audioContext.destination);
+          oscillator.start();
+          oscillator.stop(audioContext.currentTime + 0.08);
+        });
+      } catch (error) {
+        // Sound is optional; calculator functions continue working if audio is unavailable.
+      }
+    }
+
+    document.querySelectorAll('.keys button').forEach((button) => {
+      button.addEventListener('click', () => playTapSound(button));
+    });
+
+    const display = document.getElementById('display');
+    let current = '0', previous = null, operator = null, fresh = false;
+
+    function show() { display.value = current; }
+
+    function formatNumber(value) {
+      if (!Number.isFinite(value)) return 'Error';
+      return String(Number(value.toPrecision(12)));
+    }
+
+    function append(value) {
+      if (fresh) {
+        current = '0';
+        fresh = false;
+      }
+      if (value === '.' && current.includes('.')) return;
+      current = current === '0' && value !== '.' ? value : current + value;
+      show();
+    }
+
+    function clearDisplay() {
+      current = '0';
+      previous = null;
+      operator = null;
+      fresh = false;
+      show();
+    }
+
+    // Removes one character from the current number.
+    function deleteLast() {
+      if (fresh) {
+        current = '0';
+        fresh = false;
+      } else {
+        current = current.length > 1 ? current.slice(0, -1) : '0';
+        if (current === '-' || current === '') current = '0';
+      }
+      show();
+    }
+
+    function chooseOperator(op) {
+      if (current === 'Error' || !Number.isFinite(Number(current))) return;
+      if (operator && !fresh) calculate();
+      previous = Number(current);
+      operator = op;
+      fresh = true;
+    }
+
+    // Standard calculator percentage:
+    // 200 + 10% = 220; 200 × 10% = 20.
+    function percentage() {
+      if (current === 'Error') return;
+      const value = Number(current);
+      let result;
+
+      if (previous !== null && (operator === '+' || operator === '-')) {
+        result = previous * value / 100;
+      } else {
+        result = value / 100;
+      }
+
+      current = formatNumber(result);
+      fresh = false;
+      show();
+    }
+
+    function calculate() {
+      if (operator === null || previous === null || current === 'Error') return;
+      const a = previous, b = Number(current);
+      let result;
+
+      if (operator === '+') result = a + b;
+      else if (operator === '-') result = a - b;
+      else if (operator === '*') result = a * b;
+      else if (operator === '/') result = b === 0 ? 'Cannot divide by zero' : a / b;
+
+      current = typeof result === 'number' ? formatNumber(result) : result;
+      previous = null;
+      operator = null;
+      fresh = true;
+      show();
+    }
+  </script>
+</body>
+</html>
